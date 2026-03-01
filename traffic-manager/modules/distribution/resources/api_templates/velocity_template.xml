@@ -142,7 +142,13 @@
         #elseif ($endpointClass == "load_balance")
 <endpoint xmlns="http://ws.apache.org/ns/synapse" key="$ep_key"/>
         #elseif ($endpointClass == "default")
-<endpoint key="$ep_key"/>
+            #if($apiType == 'WS')
+            #set($resourceKey = $topicMappings.get("$topic").get("resourceKey"))
+            #set($wsEndpointName = "${ep_key}_${resourceKey}")
+        <endpoint key="$wsEndpointName"/>
+            #else
+        <endpoint key="$ep_key"/>
+            #end
         #end
         </send>
         #end
@@ -191,6 +197,21 @@
             #foreach( $resource in $resources )
                 #set( $isGQLWSResource = false )
                 #set( $endpoint_config = $originalEndPointConfig )
+                #set( $isResourceEndpoint = false )
+                ## Resource-level endpoint override
+                #if( $resourceEndpointConfigs && $resourceEndpointConfigs.containsKey("${resource.getUriTemplate()}:${resource.getHTTPVerb()}") )
+                    #set( $endpoint_config = $resourceEndpointConfigs.get("${resource.getUriTemplate()}:${resource.getHTTPVerb()}") )
+                    #set( $savedEndpointKey = $endpointKey )
+                    #set( $endpointKey = "${savedEndpointKey}_resEP_${endpoint_config.get('_definition_id')}" )
+                    #set( $isResourceEndpoint = true )
+                #end
+                ## Resource-level endpoint security override
+                #set( $isResourceEndpointSecurity = false )
+                #if( $resourceEndpointSecurityMap && $resourceEndpointSecurityMap.containsKey("${resource.getUriTemplate()}:${resource.getHTTPVerb()}") )
+                    #set( $savedEndpointSecurity = $endpoint_security )
+                    #set( $endpoint_security = $resourceEndpointSecurityMap.get("${resource.getUriTemplate()}:${resource.getHTTPVerb()}") )
+                    #set( $isResourceEndpointSecurity = true )
+                #end
 
 <resource xmlns="http://ws.apache.org/ns/synapse"
                 #if( $resource.getUriTemplate().contains("{") ||
@@ -424,6 +445,14 @@ $out_sequences.get("$resource.getUriTemplate()").get($uri)
 <send/>
 </outSequence>
         </resource>
+                ## Reset endpoint key after resource-level override
+                #if( $isResourceEndpoint )
+                    #set( $endpointKey = $savedEndpointKey )
+                #end
+                ## Reset endpoint security after resource-level override
+                #if( $isResourceEndpointSecurity )
+                    #set( $endpoint_security = $savedEndpointSecurity )
+                #end
                 #set ($resourceNo = $resourceNo + 1 )
             #end  ## end of resource iterator
             ## print the handlers
